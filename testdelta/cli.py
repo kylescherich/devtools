@@ -159,6 +159,10 @@ def _open_output(path, force):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "test-diff":            # BRIEF-DEVWS-052
+        from testdelta import testdiff_cli
+        return testdiff_cli.main(argv[1:])
     parser = _build_parser()
     try:
         args = parser.parse_args(argv)

@@ -76,5 +76,6 @@ Run from the repo root:
 - Everything printed passes through `testdelta/_redact.py`, a byte-for-byte copy of `loglens/redact.py` (no import between packages; `test_redact_copy_identical` checks it). Test names are untrusted: escape them for terminal (control/bidi visible), md and HTML (single file, strict CSP, no scripts).
 - `--output` refused if it exists unless `--force`, and never through a symlink. Reports (text/md/html/json) are byte-for-byte reproducible.
 - Exit codes: 0 no regressions, 1 regressions, 2 usage, 4 unreadable/unsupported/refused input.
+- Exception (BRIEF-DEVWS-052, DEC-524): `testdelta test-diff` alone runs read-only git (rev-parse, diff, show only) via `testdelta/_git.py` (allow-list, shell=False, timeout, caps, GIT_* removed); it never checks out, writes or runs tests, and prints names, counts and flags only, never test code.
 - Tests that check privacy or leaks assert non-empty output first (DEC-071); sentinels come from `tests/secret_shapes.py` (DEC-195), built at runtime in temp dirs.
 - Standard library only; Python 3.11 to 3.13; pure ASCII source, tests and commit messages (write test files via a Python script, non-ASCII as escapes); both suites OK before every commit.

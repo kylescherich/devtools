@@ -613,8 +613,9 @@ id, sorted by base id, `[]` when there are none; its warnings are in
 
 ## Input safety
 
-- testdelta opens only the two inputs and `--output`: no network, no
-  subprocess, no test runs. Inputs are never written and never read
+- The results comparison opens only the two inputs and `--output`: no
+  network, no subprocess, no test runs (`test-diff` below runs read-only
+  git only). Inputs are never written and never read
   through a symlink.
 - Each input is limited to 50 MB (`--max-bytes`), checked before reading,
   and must be UTF-8.
@@ -635,6 +636,87 @@ When several apply, the leftmost wins: 2 > 4 > 1 > 0.
 | 1 | regressions: newly failing or erroring tests, added tests that fail, error or unexpectedly pass, removed tests, newly skipped tests; slower tests only with `--fail-on-slow` |
 | 2 | usage error: unknown option, a bad number, `--force` without `--output`, or a refused `--output` |
 | 4 | input missing, unreadable, a symlink or directory, empty, over `--max-bytes`, not UTF-8, not a recognised format, the two inputs in different formats, malformed XML, XML with a DOCTYPE or ENTITY declaration (refused unparsed), or a report that says the run failed but names no failing test |
+
+## test-diff: weakened-test audit (BRIEF-DEVWS-052)
+
+A passing test can still be a weakened test: an assertion loosened or
+removed, a skip or a mock added, parametrize cases dropped. The results
+comparison above cannot see that. `testdelta test-diff` reads two git
+revisions and lists every test whose *code* changed, with flags for the
+changes that can weaken it. It prints names, counts and flags only, never
+test code: the reader opens the diff itself.
+
+```bash
+testdelta test-diff BASE HEAD [--repo PATH] [--format text|md|json]
+testdelta test-diff main HEAD                       # text on stdout
+testdelta test-diff 1a2b3c4 5d6e7f8 --repo ~/src/myapp --format json
+```
+
+(A results file literally named `test-diff` must be given as `./test-diff`
+to the results comparison.)
+
+**What is read.** It uses read-only git only: `rev-parse` to check the
+repository and the revisions, `git diff --name-only --no-renames BASE HEAD`
+and `git show REV:path`. It never checks out, never writes and never runs
+tests. git runs by absolute path with `shell=False`, an allow-list of those
+three subcommands, `GIT_*` removed from the environment, hooks, fsmonitor,
+pager, attributes and diff drivers off, a 60 s timeout per call and output
+caps. Test files are `test_*.py`, `*_test.py`, `conftest.py` and any `.py`
+under a `tests/` folder. Each is parsed with `ast`, never imported. Items
+are module functions and class methods named `test*` (id
+`path::Class.test_x`) and fixtures: functions decorated `fixture` /
+`pytest.fixture(...)` and the unittest/pytest setup and teardown hooks
+(`setUp`, `setUpClass`, `setup_method`, ...), in any test file.
+
+**What is reported.** Each item gets a normalised fingerprint: `ast.dump`
+without positions, docstring removed, with arguments and decorators (its
+own and its classes') included and the name left out. Comment, docstring
+and formatting edits are not changes.
+
+| kind / flag | rule |
+| --- | --- |
+| ADDED | only in HEAD (and no removed item has the same fingerprint) |
+| REMOVED | only in BASE (and no added item has the same fingerprint) |
+| RENAMED | removed + added with the same fingerprint, also across files |
+| CHANGED | same id, fingerprint differs; always lists `asserts N -> M` |
+| `FEWER-ASSERTS` | total assertion count went down |
+| `ASSERT-REMOVED` | one assertion form's count went down (forms named) |
+| `SKIP-ADDED` / `XFAIL-ADDED` | more skip/skipif/skipIf/skipUnless (or xfail/expectedFailure) decorators, own or class, or `self.skipTest` / `pytest.skip` / `pytest.xfail` calls |
+| `FEWER-CASES` | parametrize case count (product of literal lists) went down; a non-literal list is `?` and never flagged |
+| `MOCK-ADDED (check)` | more `patch`/`Mock`/`MagicMock`/`monkeypatch.*`/`mocker.*` uses or a new `monkeypatch`/`mocker` argument; best effort, read the diff |
+| `FIXTURE-CHANGED` | the changed item is a fixture or setup hook |
+| changed, count unchanged | CHANGED with the same assertion total: the edit is visible from the fingerprint only (e.g. `assert x == 3` to `assert x`) |
+
+Assertion forms: `assert`, each `self.assert*` and `self.fail*` method,
+`pytest.raises`, `pytest.warns`, `pytest.approx`. Per file, test-diff also
+reports "unparseable" (syntax error, not UTF-8 or over 5 MB, in base, head
+or both; that file's items are not classified and the run goes on),
+"changed, not analysed" (a non-Python file under `tests/` or named
+`test_*`, or a path that is not a regular file), and "other code changed"
+(module code outside the tests and fixtures of a test file changed, such
+as helpers, imports or class bodies). Reports are deterministic. Names and
+paths are escaped and redacted like every other testdelta output. JSON
+schema is `testdelta-testdiff/1`, with keys `schema, base, head, counts,
+flagged, added, removed, renamed, changed, unparseable, not_analysed,
+other_code_changed`.
+
+| code | meaning |
+| --- | --- |
+| 0 | nothing flagged: only added or renamed tests, or no test edits |
+| 1 | flagged: anything CHANGED or REMOVED, an unparseable or not-analysed test file, or other code changed in a test file |
+| 2 | usage error, or a revision that starts with `-` |
+| 4 | not a git repository, unknown revision, git missing, timed out or over an output limit |
+
+**How the Hub uses it at acceptance.** Next to the existing before/after
+comparison (`testdelta tests-before.txt tests-after.txt`, which catches
+removed, renamed, newly skipped and newly failing tests), the Hub runs
+`testdelta test-diff <base> <head> --repo <repo>` on the brief's range.
+Exit 0 means no existing test or fixture was edited. On exit 1 the Hub
+opens `git diff <base> <head> -- <path>` for every flagged name, first
+for anything with `FEWER-ASSERTS`, `ASSERT-REMOVED`, `SKIP-ADDED`,
+`XFAIL-ADDED`, `FEWER-CASES`, `MOCK-ADDED` or `FIXTURE-CHANGED`, then for
+the "changed, count unchanged" ones, and checks each against the worker's
+DEC-525 why-lines. A flag is a pointer to read the diff, not a verdict.
 
 # envcontract
 
