@@ -1,4 +1,6 @@
-# Advisory test run for every PR and every push to main (Hub DEC-219).
+# Advisory test run for every PR and every push to any branch (Hub DEC-219, DEC-899).
+# BRIEF-DEVWS-057: the unittest job writes JUnit XML (.github/scripts/junit_unittest.py,
+# stdlib only, same full discover) and uploads it as junit-devtools-py<version>, 14 days.
 # Read-only, no secrets, GitHub-hosted runners only. Merges still follow
 # Hub acceptance (DEC-062) and a DEC naming the head commit.
 # testdelta job (BRIEF-DEVWS-036, DEC-424): on pull requests, run the suite on the
@@ -9,7 +11,7 @@ name: tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
 
 permissions:
   contents: read
@@ -33,8 +35,16 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Run tests
-        run: python -I -m unittest discover -s tests -t . -v
+      - name: Run tests (full unittest discover, JUnit XML)
+        run: python -I .github/scripts/junit_unittest.py --junit junit.xml
+      - name: Upload JUnit XML
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-devtools-py${{ matrix.python-version }}
+          path: junit.xml
+          retention-days: 14
+          if-no-files-found: error
 
   testdelta:
     if: github.event_name == 'pull_request'

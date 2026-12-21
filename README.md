@@ -976,10 +976,9 @@ fields were added in BRIEF-DEVWS-044; the schema stays `keycheck/1`.
 # Dependency audit
 
 CI only (BRIEF-DEVWS-046, DEC-490): `.github/workflows/audit.yml` runs
-`pip-audit==2.10.1` on every pull request, every push to `main`, by hand
-(`workflow_dispatch`) and weekly (Monday 13:17 UTC), because advisories appear
-without code changes. pip-audit is never installed or run outside CI, and it is
-not a dependency of this repo.
+`pip-audit==2.10.1` on every pull request, every push to any branch and by hand
+(`workflow_dispatch`); there is no weekly schedule (DEC-746). pip-audit is never
+installed or run outside CI, and it is not a dependency of this repo.
 
 - What it audits: the set `pip install .` installs in a fresh venv, frozen to
   `audit-requirements.txt`. devtools has no dependencies, so the set is empty
@@ -997,3 +996,10 @@ not a dependency of this repo.
   nothing is enforced. Phase 2 needs a Hub DEC.
 - A finding becomes a normal upgrade brief through the Hub. The workflow never
   upgrades anything and never opens a PR.
+
+# CI
+
+Tests in CI (BRIEF-DEVWS-057): `.github/workflows/tests.yml` runs the full
+`unittest discover` on every push to any branch and every pull request
+(Python 3.11-3.13) and uploads the JUnit XML as `junit-devtools-py<version>`
+(14 days), written by the stdlib-only `.github/scripts/junit_unittest.py`.

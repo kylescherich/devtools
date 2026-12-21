@@ -3,17 +3,16 @@
 # pip-audit itself errors; only the formatter self-test can fail it. Audits the set the
 # tests install, frozen from a fresh venv; pip-audit runs from its own venv with
 # --no-deps --disable-pip, so nothing from the audited set is installed for it.
-# Read-only, no secrets, no tokens. Weekly run because advisories appear without code
-# changes. A finding becomes an upgrade brief through the Hub; never auto-upgrade or auto-PR.
+# Read-only, no secrets, no tokens. Runs on every push to any branch, PRs and by hand;
+# no schedule (DEC-746/744, BRIEF-DEVWS-057). A finding becomes an upgrade brief
+# through the Hub; never auto-upgrade or auto-PR.
 name: audit
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
-  schedule:
-    - cron: "17 13 * * 1"
 
 permissions:
   contents: read
